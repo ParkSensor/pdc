@@ -57,7 +57,7 @@ header p{margin:8px 0 0;color:var(--mut)}
 <section class="card" id="setup">
 <div class="setrow">
 <label>Air temperature °C<input id="temp" type="number" value="20" step="1" inputmode="decimal"></label>
-<label>Detection threshold<input id="thr" type="number" value="10" step="1" inputmode="decimal"></label>
+<label>Detection threshold<input id="thr" type="number" value="15" min="12" step="1" inputmode="decimal"></label>
 <label>Measuring sound<select id="band"><option value="low">Low "boop" 500–1500 Hz</option><option value="high">High chirp 2.5–6.5 kHz</option><option value="ultra">Nearly silent 17–20 kHz</option></select></label>
 <button id="start" disabled>Start</button>
 <button id="stop" disabled>Stop</button>
@@ -123,7 +123,8 @@ try{const b=localStorage.getItem("rt.band");if(BANDS[b])S.band=b;}catch(e){}
 try{S.car=JSON.parse(localStorage.getItem("rt.car")||"[]");S.obs=JSON.parse(localStorage.getItem("rt.obs")||"[]");}catch(e){}
 const save=()=>{try{localStorage.setItem("rt.car",JSON.stringify(S.car));localStorage.setItem("rt.obs",JSON.stringify(S.obs));}catch(e){}};
 const cSound=()=>331.3+0.606*(+$("temp").value||20);
-const thr=()=>+$("thr").value||10;
+const thr=()=>Math.max(12,+$("thr").value||15);   // below 12 is room noise (test 2026-12-22)
+const MIND=0.40;         // an answer can never arrive earlier than D
 const status=t=>{$("status").textContent=t;};
 
 /* ---------- role ---------- */
@@ -164,7 +165,7 @@ async function start(){
   try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   const ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
-  S.ctx=ctx;S.stream=stream;S.sr=ctx.sampleRate;S.ring=new Float32Array(Math.round(S.sr*6));S.head=0;S.spec={};
+  S.ctx=ctx;S.stream=stream;S.sr=ctx.sampleRate;S.ring=new Float32Array(Math.round(S.sr*6));S.head=0;S.spec={};S.lastR1=-1e9;S.busy=false;
   const [f0,f1]=BANDS[S.band];S.tpl.up=chirp(f0,f1,S.sr);S.tpl.down=chirp(f1,f0,S.sr);$("band").disabled=true;
   const src=ctx.createMediaStreamSource(stream),mute=ctx.createGain();mute.gain.value=0;mute.connect(ctx.destination);
   try{const url=URL.createObjectURL(new Blob([WK],{type:"application/javascript"}));await ctx.audioWorklet.addModule(url);
@@ -189,7 +190,7 @@ async function carLoop(){
   const a=Math.round((t-0.05)*sr);
   await waitHead(a+Math.round(0.45*sr));if(!S.run)break;
   const own=correlate(seg(a,Math.round(0.45*sr)),"up"),t1=a+own.k;
-  const b=t1+Math.round((D-0.05)*sr),lb=Math.round(0.6*sr);
+  const b=t1+Math.round(MIND*sr),lb=Math.round(0.40*sr);
   await waitHead(b+lb);if(!S.run)break;
   const rep=correlate(seg(b,lb),"down"),t2=b+rep.k;
   const ok=own.q>=thr()&&rep.q>=thr(),dt=(t2-t1)/sr*1000;
@@ -205,8 +206,8 @@ async function carLoop(){
   await new Promise(r=>setTimeout(r,200));
  }
 }
-function calStats(){const out={};for(const r of S.car){if(r.label==null||!r.ok||(r.band||"high")!==S.band)continue;(out[r.label]=out[r.label]||[]).push(r.dt);}
- const st={};for(const d in out){const v=out[d],m=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,v.length-1));st[d]={n:v.length,m,sd};}return st;}
+function calStats(){const out={};for(const r of S.car){if(r.label==null||!r.ok||r.dt<MIND*1000||r.q2<12||(r.band||"high")!==S.band)continue;(out[r.label]=out[r.label]||[]).push(r.dt);}
+ const st={};for(const d in out){const med=a=>{const x=[...a].sort((p,q)=>p-q),h=x.length>>1;return x.length%2?x[h]:(x[h-1]+x[h])/2;};const v=out[d],m=med(v),sd=1.48*med(v.map(x=>Math.abs(x-m)));st[d]={n:v.length,m,sd};}return st;}
 function offset(st){const ds=Object.keys(st).map(Number).sort((a,b)=>a-b);if(!ds.length)return null;const d=ds.includes(1)?1:ds[0];return st[d].m-2*d/cSound()*1000;}
 function estimate(dt){const o=offset(calStats());return o==null?null:(dt-o)/1000*cSound()/2;}
 function drawCar(){
@@ -222,9 +223,9 @@ function drawCar(){
 
 /* ---------- obstacle ---------- */
 function obsTick(){
- if(!S.run||S.busy)return;const sr=S.sr,len=Math.round(0.35*sr),a=S.head-len;if(a<0)return;
+ if(!S.run||S.busy)return;const sr=S.sr,a=Math.max(S.head-Math.round(0.35*sr),Math.ceil(S.lastR1+1.0*sr)),len=S.head-a;if(a<0||len<Math.round(0.12*sr))return;
  const r=correlate(seg(a,len),"up");if(r.q<thr())return;
- const r1=a+r.k;if(r1-S.lastR1<0.8*sr)return;S.lastR1=r1;
+ const r1=a+r.k;S.lastR1=r1;
  const when=r1/sr+D,late=when<S.ctx.currentTime+0.02;
  if(!late)play("down",when);
  S.busy=true;
@@ -238,12 +239,13 @@ function drawObs(){if(S.role!=="obs")return;const v=S.obs,l=v[v.length-1];$("oco
  $("oinfo").textContent=l?`Last: heard the car with quality ${l.q1}, own answer heard with ${l.q2}, turnaround ${l.turn} ms${l.late?" (late, not answered)":""}.`:"Listening starts with Start. Keep this phone at the marked distance from the car.";}
 
 /* ---------- export ---------- */
-const head=()=>`# ${S.role==="car"?"car":"obstacle"} · ${new Date().toISOString()} · temp ${$("temp").value} C · threshold ${thr()} · D ${D*1000} ms · sound ${S.band} ${BANDS[S.band].join("-")} Hz · ${navigator.userAgent.replace(/,/g," ")}\n`;
-const carCSV=()=>head()+"n,time,label_m,t1,t2,q_own,q_answer,dt_ms,ok,est_m,sr,band\n"+S.car.map(r=>[r.n,r.time,r.label??"",r.t1,r.t2,r.q1,r.q2,r.dt,r.ok?1:0,r.est==null?"":r.est.toFixed(3),r.sr,r.band||"high"].join(",")).join("\n");
-const obsCSV=()=>head()+"n,time,r1,r2,q_heard,q_own,turn_ms,late,sr,band\n"+S.obs.map(r=>[r.n,r.time,r.r1,r.r2??"",r.q1,r.q2??"",r.turn??"",r.late?1:0,r.sr,r.band||"high"].join(",")).join("\n");
+const head=k=>`# ${k} log · ${new Date().toISOString()} · temp ${$("temp").value} C · threshold now ${thr()} · page v3 · D ${D*1000} ms · sound ${S.band} ${BANDS[S.band].join("-")} Hz · ${navigator.userAgent.replace(/,/g," ")}\n`;
+const carCSV=()=>head("car")+"n,time,label_m,t1,t2,q_own,q_answer,dt_ms,ok,est_m,sr,band\n"+S.car.map(r=>[r.n,r.time,r.label??"",r.t1,r.t2,r.q1,r.q2,r.dt,r.ok?1:0,r.est==null?"":r.est.toFixed(3),r.sr,r.band||"high"].join(",")).join("\n");
+const obsCSV=()=>head("obstacle")+"n,time,r1,r2,q_heard,q_own,turn_ms,late,sr,band\n"+S.obs.map(r=>[r.n,r.time,r.r1,r.r2??"",r.q1,r.q2??"",r.turn??"",r.late?1:0,r.sr,r.band||"high"].join(",")).join("\n");
 async function copy(txt,ta,btn){ta.style.display="block";ta.value=txt;try{await navigator.clipboard.writeText(txt);btn.textContent="Copied ✓";}catch(e){ta.select();btn.textContent="Select all and copy";}setTimeout(()=>btn.textContent="Copy CSV",2500);}
-$("ccopy").onclick=()=>copy(carCSV(),$("cta"),$("ccopy"));
-$("ocopy").onclick=()=>copy(obsCSV(),$("ota"),$("ocopy"));
+const both=()=>carCSV()+"\n\n"+obsCSV();
+$("ccopy").onclick=()=>copy(both(),$("cta"),$("ccopy"));
+$("ocopy").onclick=()=>copy(both(),$("ota"),$("ocopy"));
 $("cclear").onclick=()=>{S.car=[];S.rec=null;save();drawCar();$("est").textContent="--";};
 $("oclear").onclick=()=>{S.obs=[];save();drawObs();};
 $("temp").oninput=drawCar;
