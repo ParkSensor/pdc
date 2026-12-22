@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-phone distance test</title>
+<meta name="claude:search" content="A test page that measures the distance between two phones with short audible chirps, like a sonar or ultrasonic parking sensor. One phone is the car and sends chirps, the other is the obstacle and answers each chirp. The car phone shows the time difference, a live distance estimate and a calibration table for 1 to 5 metres, and both phones can copy their measurement log as CSV.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff7d6,#1b1606);--ink:light-dark(#1b1606,#fff3c4);--card:light-dark(#fff,#2a2209);--line:light-dark(#e6d79a,#4a3d12);--acc:#d7261e;--mut:light-dark(#6b5d2c,#c9b97a);--ok:light-dark(#1d7a3a,#55d27c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:2px solid var(--ink);background:var(--card);padding:0 14px;font-weight:600;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.small{font-size:13px;color:var(--mut)}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{padding:22px 0 6px}
+header h1{font-size:clamp(30px,7vw,44px);font-weight:700}
+header p{margin:8px 0 0;color:var(--mut)}
+.roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.roles button{min-height:72px;font-size:18px;text-align:left;padding:10px 14px}
+.roles button span{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+.roles button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.roles button[aria-pressed=true] span{color:var(--bg)}
+</style>
+<header>
+<h1>Two-phone distance test</h1>
+<p>Chirp, answer, measure: like the parking sensor, with a phone as the "wall". Pick this phone's role.</p>
+<div class="roles">
+<button id="rcar" aria-pressed="false">🚗 Car<span>sends chirps, shows the distance (iPhone)</span></button>
+<button id="robs" aria-pressed="false">🧱 Obstacle<span>answers each chirp (Android)</span></button>
+</div>
+</header>
+
+<style>
+.setrow{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.setrow label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+.setrow select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.setrow input{width:110px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:10px}
+.meter i{display:block;height:100%;width:0;background:var(--ok)}
+#status{font-weight:600;margin:8px 0 0}
+</style>
+<section class="card" id="setup">
+<div class="setrow">
+<label>Air temperature °C<input id="temp" type="number" value="20" step="1" inputmode="decimal"></label>
+<label>Detection threshold<input id="thr" type="number" value="10" step="1" inputmode="decimal"></label>
+<label>Measuring sound<select id="band"><option value="low">Low "boop" 500–1500 Hz</option><option value="high">High chirp 2.5–6.5 kHz</option><option value="ultra">Nearly silent 17–20 kHz</option></select></label>
+<button id="start" disabled>Start</button>
+<button id="stop" disabled>Stop</button>
+</div>
+<div class="meter" aria-label="Microphone level"><i id="lvl"></i></div>
+<p id="status">Pick a role above.</p>
+<p class="small">Volume up, ringer/silent switch on, phones held the same way each time (speaker and mic not covered). Open this page in Chrome or Safari, not in the Claude app: the app blocks the microphone. <b>Both phones must use the same measuring sound.</b> The low "boop" keeps the high beeps free for the parking alert; "nearly silent" is inaudible to most adults but not every phone speaker can play it.</p>
+</section>
+
+<style>
+.big{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+.big b{font-size:clamp(44px,13vw,72px);line-height:1;color:var(--acc)}
+.big span{font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td button{min-height:40px;padding:0 10px}
+td.rec{color:var(--acc);font-weight:700}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#fit{margin:10px 0 0;font-weight:600}
+textarea{width:100%;height:120px;font:12px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;display:none;margin-top:8px}
+</style>
+<section class="card" id="carp" hidden>
+<h2>Car</h2>
+<div class="big"><b id="est">--</b><span id="dtv">time difference --</span></div>
+<p class="small" id="qv">Waiting for the first chirp.</p>
+<h3 style="margin:14px 0 4px">Calibration</h3>
+<p class="small">Hold the phones exactly 1 m apart (tape measure, phone to phone), tap "Record 1 m" and keep still for 10 good chirps. Then 2, 3, 4, 5 m. The 1 m row sets the offset; the others show how well it holds.</p>
+<div class="scroll"><table><thead><tr><th>Distance</th><th>Good chirps</th><th>Mean time</th><th>Spread</th><th>Estimate</th><th></th></tr></thead><tbody id="cal"></tbody></table></div>
+<p id="fit"></p>
+<div class="btns"><button id="ccopy">Copy CSV</button><button id="cclear">Clear log</button></div>
+<textarea id="cta" aria-label="CSV to copy" readonly></textarea>
+</section>
+
+<section class="card" id="obsp" hidden>
+<h2>Obstacle</h2>
+<div class="big"><b id="ocount">0</b><span>chirps answered</span></div>
+<p class="small" id="oinfo">Listening starts with Start. Keep this phone at the marked distance from the car.</p>
+<div class="btns"><button id="ocopy">Copy CSV</button><button id="oclear">Clear log</button></div>
+<textarea id="ota" aria-label="CSV to copy" readonly></textarea>
+</section>
+
+<section class="card">
+<h2 style="font-size:20px">Test plan</h2>
+<ol style="margin:8px 0 0;padding-left:1.2em">
+<li>Both phones: open this page in the browser, pick the role, tap Start, allow the microphone.</li>
+<li>Hallway, nothing between the phones, same height. Car phone fixed, the obstacle phone moves.</li>
+<li>Record 1, 2, 3, 4, 5 m on the car phone. The obstacle just keeps answering.</li>
+<li>If there is time: Stop on both, switch both to another measuring sound, Start and record 1–5 m again. The table only uses rows of the current sound, so the runs don't mix.</li>
+<li>Copy the CSV on <b>both</b> phones and send both to Claude. The obstacle's log lets us also try the more exact two-phone method afterwards.</li>
+</ol>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const D=0.40;            // obstacle answers 0.40 s after it hears the car chirp
+const CH=0.03;           // chirp length s
+const BANDS={low:[500,1500],high:[2500,6500],ultra:[17000,20000]};
+const S={band:"low",role:null,ctx:null,sr:48000,ring:null,head:0,run:false,tpl:{},spec:{},car:[],obs:[],rec:null,recLeft:0,cnt:0,lastR1:-1e9,obsTimer:null};
+try{const b=localStorage.getItem("rt.band");if(BANDS[b])S.band=b;}catch(e){}
+try{S.car=JSON.parse(localStorage.getItem("rt.car")||"[]");S.obs=JSON.parse(localStorage.getItem("rt.obs")||"[]");}catch(e){}
+const save=()=>{try{localStorage.setItem("rt.car",JSON.stringify(S.car));localStorage.setItem("rt.obs",JSON.stringify(S.obs));}catch(e){}};
+const cSound=()=>331.3+0.606*(+$("temp").value||20);
+const thr=()=>+$("thr").value||10;
+const status=t=>{$("status").textContent=t;};
+
+/* ---------- role ---------- */
+function setRole(r){S.role=r;$("rcar").setAttribute("aria-pressed",r==="car");$("robs").setAttribute("aria-pressed",r==="obs");
+ $("carp").hidden=r!=="car";$("obsp").hidden=r!=="obs";$("start").disabled=S.run;status(r==="car"?"Car: tap Start, then the obstacle phone starts too.":"Obstacle: tap Start and keep the page open.");drawCar();drawObs();}
+$("rcar").onclick=()=>{if(!S.run)setRole("car");};
+$("robs").onclick=()=>{if(!S.run)setRole("obs");};
+
+/* ---------- signals ---------- */
+function chirp(f0,f1,sr){const n=Math.round(CH*sr),a=new Float32Array(n),k=(f1-f0)/CH;
+ for(let i=0;i<n;i++){const t=i/sr,w=Math.min(1,i/(0.15*n),(n-1-i)/(0.15*n));a[i]=Math.sin(2*Math.PI*(f0*t+k*t*t/2))*(w<1?0.5-0.5*Math.cos(Math.PI*w):1);}return a;}
+function fft(re,im,inv){const n=re.length;
+ for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+ for(let len=2;len<=n;len<<=1){const ang=(inv?2:-2)*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang),h=len>>1;
+  for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const p=i+k,q=p+h,tr=re[q]*cr-im[q]*ci,ti=re[q]*ci+im[q]*cr;re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}
+ if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}}
+function tplSpec(name,N){const key=name+N;if(S.spec[key])return S.spec[key];const t=S.tpl[name],re=new Float64Array(N),im=new Float64Array(N);re.set(t);fft(re,im,false);return S.spec[key]={re,im};}
+function correlate(x,name){ // best start index of template "name" inside x, with quality = peak / mean
+ const t=S.tpl[name];let N=1;while(N<x.length+t.length)N<<=1;
+ const re=new Float64Array(N),im=new Float64Array(N);re.set(x);fft(re,im,false);
+ const T=tplSpec(name,N);
+ for(let i=0;i<N;i++){const a=re[i],b=im[i];re[i]=a*T.re[i]+b*T.im[i];im[i]=b*T.re[i]-a*T.im[i];}
+ fft(re,im,true);
+ const L=x.length-t.length;let best=0,k=0,sum=0;
+ for(let i=0;i<=L;i++){const v=Math.abs(re[i]);sum+=v;if(v>best){best=v;k=i;}}
+ return {k,q:best/((sum/(L+1))||1e-9)};}
+
+/* ---------- audio in ---------- */
+function push(f,d){const R=S.ring,n=R.length;for(let i=0;i<d.length;i++)R[(f+i)%n]=d[i];if(f+d.length>S.head)S.head=f+d.length;
+ let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]*d[i];$("lvl").style.width=Math.min(100,Math.sqrt(s/(d.length/4))*400)+"%";}
+function seg(a,len){const R=S.ring,n=R.length,o=new Float32Array(len);for(let i=0;i<len;i++){const j=a+i;if(j>=0&&j<S.head&&j>S.head-n)o[i]=R[j%n];}return o;}
+const waitHead=idx=>new Promise(res=>{const c=()=>{if(!S.run||S.head>=idx)res();else setTimeout(c,30);};c();});
+const WK=`class T extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0;this.s=0}process(i){const c=i[0]&&i[0][0];if(c){if(!this.n)this.s=currentFrame;if(this.n+c.length>this.b.length){this.port.postMessage({f:this.s,d:this.b.slice(0,this.n)});this.n=0;this.s=currentFrame}this.b.set(c,this.n);this.n+=c.length;if(this.n>=1024){this.port.postMessage({f:this.s,d:this.b.slice(0,this.n)});this.n=0}}return true}}registerProcessor('tap',T)`;
+
+async function start(){
+ if(!S.role)return;
+ try{
+  try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+  S.ctx=ctx;S.stream=stream;S.sr=ctx.sampleRate;S.ring=new Float32Array(Math.round(S.sr*6));S.head=0;S.spec={};
+  const [f0,f1]=BANDS[S.band];S.tpl.up=chirp(f0,f1,S.sr);S.tpl.down=chirp(f1,f0,S.sr);$("band").disabled=true;
+  const src=ctx.createMediaStreamSource(stream),mute=ctx.createGain();mute.gain.value=0;mute.connect(ctx.destination);
+  try{const url=URL.createObjectURL(new Blob([WK],{type:"application/javascript"}));await ctx.audioWorklet.addModule(url);
+   const node=new AudioWorkletNode(ctx,"tap");node.port.onmessage=e=>push(e.data.f,e.data.d);src.connect(node);node.connect(mute);S.node=node;}
+  catch(e){const sp=ctx.createScriptProcessor(2048,1,1);sp.onaudioprocess=ev=>{const d=ev.inputBuffer.getChannelData(0);push(Math.round(ev.playbackTime*S.sr)-d.length,d.slice());};src.connect(sp);sp.connect(mute);S.node=sp;}
+  S.run=true;$("start").disabled=true;$("stop").disabled=false;
+  status((S.role==="car"?"Car running":"Obstacle listening")+" · "+$("band").selectedOptions[0].text+" · "+S.sr+" Hz");
+  if(S.role==="car")carLoop();else S.obsTimer=setInterval(obsTick,100);
+ }catch(e){status(e&&e.name==="NotAllowedError"?"Microphone not allowed here. Open the page in Chrome or Safari and allow the microphone.":"Could not start: "+(e&&e.message||e));}
+}
+function stop(){S.run=false;clearInterval(S.obsTimer);try{S.stream&&S.stream.getTracks().forEach(t=>t.stop());S.ctx&&S.ctx.close();}catch(e){}
+ $("start").disabled=false;$("stop").disabled=true;$("band").disabled=false;$("lvl").style.width="0";status("Stopped.");}
+$("band").value=S.band;$("band").onchange=()=>{S.band=$("band").value;try{localStorage.setItem("rt.band",S.band);}catch(e){}drawCar();};
+$("start").onclick=start;$("stop").onclick=stop;
+
+function play(name,when){const t=S.tpl[name],b=S.ctx.createBuffer(1,t.length,S.sr);b.getChannelData(0).set(t.map(v=>v*0.95));const s=S.ctx.createBufferSource();s.buffer=b;s.connect(S.ctx.destination);s.start(when);}
+
+/* ---------- car ---------- */
+async function carLoop(){
+ while(S.run){
+  const sr=S.sr,t=S.ctx.currentTime+0.08;play("up",t);
+  const a=Math.round((t-0.05)*sr);
+  await waitHead(a+Math.round(0.45*sr));if(!S.run)break;
+  const own=correlate(seg(a,Math.round(0.45*sr)),"up"),t1=a+own.k;
+  const b=t1+Math.round((D-0.05)*sr),lb=Math.round(0.6*sr);
+  await waitHead(b+lb);if(!S.run)break;
+  const rep=correlate(seg(b,lb),"down"),t2=b+rep.k;
+  const ok=own.q>=thr()&&rep.q>=thr(),dt=(t2-t1)/sr*1000;
+  const row={n:S.car.length+1,time:new Date().toISOString(),label:S.rec,t1,t2,q1:+own.q.toFixed(1),q2:+rep.q.toFixed(1),dt:+dt.toFixed(3),ok,sr,band:S.band};
+  row.est=ok?estimate(dt):null;
+  if(S.rec!=null&&ok){S.recLeft--;if(S.recLeft<=0)S.rec=null;}
+  if(S.rec!=null&&!ok)row.label=null;
+  S.car.push(row);save();
+  $("dtv").textContent="time difference "+(ok?dt.toFixed(2)+" ms":"--");
+  $("est").textContent=ok&&row.est!=null?row.est.toFixed(2)+" m":"--";
+  $("qv").textContent="Chirp "+row.n+": own "+row.q1+", answer "+row.q2+(ok?" · ok":" · too weak (threshold "+thr()+")");
+  drawCar();
+  await new Promise(r=>setTimeout(r,200));
+ }
+}
+function calStats(){const out={};for(const r of S.car){if(r.label==null||!r.ok||(r.band||"high")!==S.band)continue;(out[r.label]=out[r.label]||[]).push(r.dt);}
+ const st={};for(const d in out){const v=out[d],m=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,v.length-1));st[d]={n:v.length,m,sd};}return st;}
+function offset(st){const ds=Object.keys(st).map(Number).sort((a,b)=>a-b);if(!ds.length)return null;const d=ds.includes(1)?1:ds[0];return st[d].m-2*d/cSound()*1000;}
+function estimate(dt){const o=offset(calStats());return o==null?null:(dt-o)/1000*cSound()/2;}
+function drawCar(){
+ if(S.role!=="car")return;const st=calStats(),o=offset(st),c=cSound();
+ $("cal").innerHTML=[1,2,3,4,5].map(d=>{const s=st[d];const e=s&&o!=null?(s.m-o)/1000*c/2:null;
+  return `<tr><td>${d} m</td><td${S.rec===d?' class="rec"':''}>${S.rec===d?"recording… "+(10-S.recLeft)+"/10":s?s.n:"–"}</td><td>${s?s.m.toFixed(2)+" ms":"–"}</td><td>${s?"±"+(s.sd/1000*c/2*100).toFixed(1)+" cm":"–"}</td><td>${e!=null?e.toFixed(2)+" m":"–"}</td><td><button data-d="${d}" ${S.run&&S.rec==null?"":"disabled"}>Record ${d} m</button></td></tr>`;}).join("");
+ document.querySelectorAll("#cal button").forEach(b=>b.onclick=()=>{S.rec=+b.dataset.d;S.recLeft=10;drawCar();});
+ const ds=Object.keys(st).map(Number);
+ if(ds.length>=2){const n=ds.length,mx=ds.reduce((a,b)=>a+b,0)/n,my=ds.reduce((a,d)=>a+st[d].m,0)/n;let nu=0,de=0;for(const d of ds){nu+=(d-mx)*(st[d].m-my);de+=(d-mx)**2;}
+  const slope=nu/de;$("fit").textContent=`Line through ${n} distances: ${slope.toFixed(2)} ms per metre → speed of sound ${(2000/slope).toFixed(0)} m/s (expected ${c.toFixed(0)}).`;}
+ else $("fit").textContent="";
+}
+
+/* ---------- obstacle ---------- */
+function obsTick(){
+ if(!S.run||S.busy)return;const sr=S.sr,len=Math.round(0.35*sr),a=S.head-len;if(a<0)return;
+ const r=correlate(seg(a,len),"up");if(r.q<thr())return;
+ const r1=a+r.k;if(r1-S.lastR1<0.8*sr)return;S.lastR1=r1;
+ const when=r1/sr+D,late=when<S.ctx.currentTime+0.02;
+ if(!late)play("down",when);
+ S.busy=true;
+ const row={n:S.obs.length+1,time:new Date().toISOString(),r1,q1:+r.q.toFixed(1),late,sr,band:S.band};
+ const b=r1+Math.round((D-0.05)*sr),lb=Math.round(0.6*sr);
+ waitHead(b+lb).then(()=>{S.busy=false;if(!S.run)return;
+  const own=correlate(seg(b,lb),"down");row.r2=b+own.k;row.q2=+own.q.toFixed(1);row.turn=+((row.r2-r1)/sr*1000).toFixed(3);
+  S.obs.push(row);save();drawObs();});
+}
+function drawObs(){if(S.role!=="obs")return;const v=S.obs,l=v[v.length-1];$("ocount").textContent=v.length;
+ $("oinfo").textContent=l?`Last: heard the car with quality ${l.q1}, own answer heard with ${l.q2}, turnaround ${l.turn} ms${l.late?" (late, not answered)":""}.`:"Listening starts with Start. Keep this phone at the marked distance from the car.";}
+
+/* ---------- export ---------- */
+const head=()=>`# ${S.role==="car"?"car":"obstacle"} · ${new Date().toISOString()} · temp ${$("temp").value} C · threshold ${thr()} · D ${D*1000} ms · sound ${S.band} ${BANDS[S.band].join("-")} Hz · ${navigator.userAgent.replace(/,/g," ")}\n`;
+const carCSV=()=>head()+"n,time,label_m,t1,t2,q_own,q_answer,dt_ms,ok,est_m,sr,band\n"+S.car.map(r=>[r.n,r.time,r.label??"",r.t1,r.t2,r.q1,r.q2,r.dt,r.ok?1:0,r.est==null?"":r.est.toFixed(3),r.sr,r.band||"high"].join(",")).join("\n");
+const obsCSV=()=>head()+"n,time,r1,r2,q_heard,q_own,turn_ms,late,sr,band\n"+S.obs.map(r=>[r.n,r.time,r.r1,r.r2??"",r.q1,r.q2??"",r.turn??"",r.late?1:0,r.sr,r.band||"high"].join(",")).join("\n");
+async function copy(txt,ta,btn){ta.style.display="block";ta.value=txt;try{await navigator.clipboard.writeText(txt);btn.textContent="Copied ✓";}catch(e){ta.select();btn.textContent="Select all and copy";}setTimeout(()=>btn.textContent="Copy CSV",2500);}
+$("ccopy").onclick=()=>copy(carCSV(),$("cta"),$("ccopy"));
+$("ocopy").onclick=()=>copy(obsCSV(),$("ota"),$("ocopy"));
+$("cclear").onclick=()=>{S.car=[];S.rec=null;save();drawCar();$("est").textContent="--";};
+$("oclear").onclick=()=>{S.obs=[];save();drawObs();};
+$("temp").oninput=drawCar;
+addEventListener("claude:export",e=>e.detail.setRows("#cal",S.car.map(r=>({Chirp:r.n,Time:r.time,"Distance mark (m)":r.label??"","Time difference (ms)":r.dt,OK:r.ok?"yes":"no"}))));
+}
+</script>
+</body>
+</html>
