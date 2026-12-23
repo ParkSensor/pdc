@@ -130,6 +130,8 @@ body.pick .app,body.front .app{padding-bottom:0}
 #f-num small{font-size:22px}
 #t-front .seg{display:flex;gap:8px;margin:0}#t-front .seg button{min-height:50px;font-size:17px;font-weight:600}
 #t-front .seg .on{background:var(--ink);color:var(--bg)}
+#f-scen{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#f-scen button{padding:0 2px;font-size:clamp(12px,3.4vw,14px);font-weight:600;min-height:46px}#f-scen .on{background:var(--acc);color:#fff}
+#f-state{text-align:center;font-size:15px;color:var(--mute);min-height:22px;margin-top:-6px}
 #f-auto{min-height:52px;font-size:17px;font-weight:700}#f-auto.on{background:var(--acc);color:#fff}
 </style>
 <section class="tab" id="t-pick">
@@ -141,7 +143,8 @@ body.pick .app,body.front .app{padding-bottom:0}
   <div id="f-top"><button id="f-back"></button><h2 id="f-title"></h2></div>
   <div id="f-link" role="status"></div>
   <svg id="f-area" viewBox="-110 -20 220 300" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Obstacle in front of the bumper"></svg>
-  <div id="f-num"></div>
+  <div id="f-num"></div><div id="f-state"></div>
+  <div id="f-scen"><button data-k="morning"></button><button data-k="garage"></button><button data-k="jam"></button><button data-k="pole"></button><button data-k="cold"></button></div>
   <div class="seg" id="f-seg"><button data-o="wall"></button><button data-o="pole"></button><button data-o="none"></button></div>
   <button id="f-auto"></button>
 </section>
@@ -459,7 +462,7 @@ const SC={
   {toD:80,engine:"run",v:2.5},{toD:36,engine:"run",v:1.0},{d:7,engine:"run",v:0,note:"Stopped"},
   {d:5,engine:"off",v:0,note:"Engine off"},{d:5,awake:0,note:"Locked: shutdown"}]},
  jam:{w:{type:"car",D:2600,lead:0},start:{awake:1,engine:"run",v:35,gpsFix:1},segs:[
-  {toD:600,engine:"run",v:35,lead:0,note:"Traffic light turns red"},{toD:450,engine:"run",v:14},{toD:160,engine:"run",v:4},
+  {toD:2200,engine:"run",v:35,lead:0,note:"Traffic light turns red"},{toD:300,engine:"run",v:5},{toD:160,engine:"run",v:2.5},
   {d:14,engine:"run",v:0,note:"Waiting at the light"},{d:4,engine:"run",v:0,lead:12,note:"Car ahead pulls away"},
   {d:10,engine:"run",v:25,lead:30}]},
  pole:{w:{type:"pole",D:900,px:-45},start:{awake:1,engine:"run",v:8,gpsFix:1},segs:[
@@ -505,7 +508,7 @@ function clearOnce(k){delete S.once[k];}
  Both talk through free public MQTT servers (several at once, so one may be down). Only simulated distances are sent, nothing personal. */
 const SERVERS=self.PDC_SERVERS||["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"];
 const ROOM="beep-pdc-q7x4m2/";
-const FR={id:null,n:-1,at:-1e9,d:[null,null,null,null]}; // last data from the front phone
+const FR={id:null,n:-1,at:-1e9,d:[null,null,null,null],v:0,awake:true,eng:"run",run:0}; // last data from the front phone
 const CARS={at:-1e9,near:null,zone:"none",warn:""};       // last answer from the car phone
 const frontAlive=()=>performance.now()-FR.at<2500;
 const link=(()=>{
@@ -529,7 +532,9 @@ const link=(()=>{
    const fresh=m.id!==FR.id;if(fresh&&frontAlive())return; // stay with the first front phone while it is sending
    if(!fresh&&m.n<=FR.n)return;                             // the same message through a second server
    FR.id=m.id.slice(0,12);FR.n=m.n;FR.at=now;FR.d=m.d.map(v=>num(v,0,450));
-   if(fresh)frontFound();}
+   FR.v=num(m.v,-20,150)||0;FR.awake=m.a!==0;FR.eng=["run","crank"].includes(m.e)?m.e:"off";
+   const again=m.r!==FR.run;FR.run=m.r; // a scenario was started on the front phone
+   if(fresh||again&&sc===SC.remote)frontFound(num(m.sv,0,100));}
   if(role==="front"&&typeof m.zone==="string"){CARS.at=now;CARS.near=num(m.near,0,450);CARS.zone=m.zone.slice(0,20);CARS.warn=m.warn;}
  }
  function send(o){const b=pkt(0x30,[...str(ROOM+role),...enc.encode(JSON.stringify(Object.assign({id:me,n:++n},o)))]);
@@ -540,8 +545,9 @@ const link=(()=>{
  return{send,online:()=>socks.some(s=>s.up),
   role(r){if(r===role)return;role=r;for(const s of socks){const w=s.ws;s.ws=null;s.up=false;s.wait=500;if(w)w.close();}FR.at=CARS.at=-1e9;FR.id=null;if(r){socks.forEach((s,k)=>open(k));awake();}else if(lock){lock.release().catch(()=>{});lock=null;}}};
 })();
-function frontFound(){ // a front phone appeared: the app now shows its distances
+function frontFound(saved){ // a front phone appeared: the app now shows its distances
  mult=1;playing=true;$("play").textContent=tr("Pause");document.querySelectorAll("#speedseg [data-x]").forEach(x=>x.classList.toggle("on",x.dataset.x==="1"));
+ SC.remote.start=FR.awake?{awake:1,engine:FR.eng,v:FR.v,gpsFix:1}:null;SC.remote.saved=saved;
  $("scen").value="remote";startScen("remote");}
 
 /* ---------- physics + sensors ---------- */
@@ -565,7 +571,7 @@ function median(h){const v=h.filter(x=>x!=null).sort((a,b)=>a-b);if(v.length<Mat
 function step(dt){
  S.t+=dt;S.segT+=dt;const g=sc.segs[S.seg]||{};
  // scenario drive
- if(g.remote){S.vt=0;S.awake=true;S.engine="run";}
+ if(g.remote){S.vt=FR.v;S.awake=FR.awake;S.engine=FR.eng;if(frontAlive())S.v=FR.v;}
  else if(g.manual){S.vt=+$("mv").value;S.w.type=$("mo").value;S.w.D=+$("md").value;S.awake=true;S.engine="run";}
  else{
   if(g.awake!=null)S.awake=!!g.awake;
@@ -646,10 +652,10 @@ function sensors(){
  const front=S.link&&S.mode!=="BOOT";
  for(let i=0;i<4;i++){
   let r=null;
-  if(front){r=sc===SC.remote?(FR.d[i]==null?null:Math.max(20.2,FR.d[i]+gauss()*0.15)):moduleReading(trueDist(i));if(i===2&&flt.cr)r=20.2+Math.abs(gauss())*0.05;}
+  if(front){r=sc===SC.remote?(FR.d[i]==null?null:Math.max(20.2,FR.d[i])):moduleReading(trueDist(i));if(i===2&&flt.cr)r=20.2+Math.abs(gauss())*0.05;}
   S.raw[i]=front?r:null;
   const h=S.hist[i];h.push(front?r:null);if(h.length>5)h.shift();
-  let m=front?median(h):null,flag="";
+  let m=front?(sc===SC.remote?r:median(h)):null,flag="";
   const prev=S.lastEff[i],recent=S.t-S.lastEffT[i]<1.5;
   if(m!=null&&m>=20&&m<21){m=20;flag="≤20";}
   else if(sc===SC.remote){}
@@ -1057,19 +1063,31 @@ addEventListener("pointermove",e=>{if(tch){tch.dx=Math.abs(e.clientX-tch.x);tch.
 addEventListener("pointercancel",()=>{if(tch&&tch.dy>=tch.dx){const{i,v}=tch;tch=null;if(i.value!==v){i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));}tch={i,v,ign:true};}},true);
 addEventListener("input",e=>{if(tch&&tch.ign&&e.target===tch.i){tch.i.value=tch.v;e.stopImmediatePropagation();}},true);
 /* ---------- first page and front sensor page ---------- */
-const FT={de:{sub:"Was ist dieses Handy?",car:"Zeigt die App im Auto",front:"Frontsensoren",frontS:"Steuert das Hindernis vor dem Auto",back:"‹ Auswahl",wait:"Warte auf das Auto … Auf dem anderen Handy „Auto“ wählen",off:"Verbinde mit dem Internet …",ok:"Mit dem Auto verbunden",wall:"Wand",pole:"Pfosten",none:"Nichts",auto:"Langsam heranfahren",stop:"Anhalten",free:"Frei",hint:"Hindernis mit dem Finger ziehen",choice:"‹ Zurück zur Auswahl Auto / Frontsensoren"},
-en:{sub:"What is this phone?",car:"Shows the app in the car",front:"Front sensors",frontS:"Moves the obstacle in front of the car",back:"‹ Back",wait:"Waiting for the car … choose “Auto” on the other phone",off:"Connecting to the internet …",ok:"Connected to the car",wall:"Wall",pole:"Post",none:"Nothing",auto:"Drive up slowly",stop:"Stop",free:"Clear",hint:"Drag the obstacle with your finger",choice:"‹ Back to the choice Auto / Front sensors"}};
-const OB={type:"wall",D:180,px:0};let creep=false,sentAt=0,sentKey="",frontKey="",tickAt=performance.now();
+const FT={de:{sub:"Was ist dieses Handy?",car:"Zeigt die App im Auto",front:"Frontsensoren",frontS:"Steuert das Hindernis vor dem Auto",back:"‹ Auswahl",wait:"Warte auf das Auto … Auf dem anderen Handy „Auto“ wählen",ok:"Mit dem Auto verbunden",wall:"Wand",pole:"Pfosten",none:"Nichts",scen:["Morgens","Garage","Ampel","Poller","Kaltstart"],locked:"Auto abgeschlossen",crank:"Motor startet",off:"Motor aus",still:"Auto steht",offline:"Verbinde mit dem Internet …",auto:"Langsam heranfahren",stop:"Anhalten",free:"Frei",hint:"Hindernis mit dem Finger ziehen",choice:"‹ Zurück zur Auswahl Auto / Frontsensoren"},
+en:{sub:"What is this phone?",car:"Shows the app in the car",front:"Front sensors",frontS:"Moves the obstacle in front of the car",back:"‹ Back",wait:"Waiting for the car … choose “Auto” on the other phone",ok:"Connected to the car",wall:"Wall",pole:"Post",none:"Nothing",scen:["Morning","Garage","Red light","Bollard","Cold start"],locked:"Car locked",crank:"Engine starting",off:"Engine off",still:"Car standing",offline:"Connecting to the internet …",auto:"Drive up slowly",stop:"Stop",free:"Clear",hint:"Drag the obstacle with your finger",choice:"‹ Back to the choice Auto / Front sensors"}};
+const OB={type:"wall",D:180,px:0};
+/* one of the simulator's scenarios, driven by the front phone: it sends the distances plus speed, engine and locking */
+let run=null,runNo=0; // run = {k,seg,t,v,vt,awake,eng,done}
+function startRun(k){const c=SC[k],s=c.start||{};creep=false;run={k,seg:0,t:0,v:s.v||0,vt:s.v||0,awake:!!s.awake,eng:s.engine||"off",lead:c.w.lead||0,done:false,saved:c.saved||null};runNo++;
+ Object.assign(OB,{type:"none",D:9999,px:-55},{type:c.w.type,D:c.w.D??9999,px:c.w.px??-55});drawFront();}
+function stopRun(){if(!run)return;run=null;if(OB.type==="car")OB.type="wall";OB.D=Math.min(OB.D,180);}
+function driveRun(dt){const r=run,g=SC[r.k].segs[r.seg];if(!g){r.done=true;return;}
+ r.t+=dt;if(g.awake!=null)r.awake=!!g.awake;if(g.engine)r.eng=g.engine;else if(g.awake===0)r.eng="off";if(g.v!=null)r.vt=g.v;if(g.lead!=null)r.lead=g.lead;
+ if(g.toD!=null?OB.D<=g.toD:r.t>=g.d){r.seg++;r.t=0;}
+ const a=(Math.abs(r.vt)<Math.abs(r.v)?9:6)*dt;r.v+=Math.max(-a,Math.min(a,r.vt-r.v));
+ if(OB.type!=="none")OB.D=Math.max(1,OB.D-(r.v-r.lead)*27.78*dt);}
+let creep=false,sentAt=0,sentKey="",frontKey="",tickAt=performance.now();
 const seen4=()=>{const w=S.w;S.w=OB;const d=[0,1,2,3].map(trueDist);S.w=w;return d;};
 const go=h=>{location.hash=h;showTab(h);scrollTo(0,0);};
 $("p-car").onclick=()=>{$("snd").checked=true;$("snd").onchange();startScen($("scen").value);go("start");};
 $("p-front").onclick=()=>go("front");
 $("f-back").onclick=$("tochoice").onclick=()=>{$("sim").classList.remove("open");history.pushState(null,"",location.pathname+location.search);showTab("");};
-$("f-seg").querySelectorAll("button").forEach(b=>b.onclick=()=>{OB.type=b.dataset.o;if(OB.type==="none")creep=false;drawFront();});
-$("f-auto").onclick=()=>{creep=!creep;if(creep){if(OB.type==="none")OB.type="wall";if(OB.D<60)OB.D=200;}drawFront();};
+$("f-seg").querySelectorAll("button").forEach(b=>b.onclick=()=>{stopRun();OB.type=b.dataset.o;if(OB.D<3||OB.D>250)OB.D=180;if(OB.type==="none")creep=false;drawFront();});
+$("f-scen").querySelectorAll("button").forEach(b=>b.onclick=()=>startRun(b.dataset.k));
+$("f-auto").onclick=()=>{stopRun();creep=!creep;if(creep){if(OB.type==="none")OB.type="wall";if(OB.D<60||OB.D>250)OB.D=200;}drawFront();};
 {const a=$("f-area");let grab=null;
  const at=e=>{const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(a.getScreenCTM().inverse());return{x:q.x,D:250-q.y};};
- a.onpointerdown=e=>{if(OB.type==="none")OB.type="wall";creep=false;const p=at(e);grab={x:p.x-OB.px,D:p.D-OB.D};if(Math.abs(grab.D)>45)grab={x:0,D:0};a.setPointerCapture(e.pointerId);move(e);};
+ a.onpointerdown=e=>{stopRun();if(OB.type==="none")OB.type="wall";creep=false;const p=at(e);grab={x:p.x-OB.px,D:p.D-OB.D};if(Math.abs(grab.D)>45)grab={x:0,D:0};a.setPointerCapture(e.pointerId);move(e);};
  const move=e=>{if(!grab)return;const p=at(e);OB.D=Math.max(3,Math.min(250,p.D-grab.D));OB.px=Math.max(-90,Math.min(90,p.x-grab.x));drawFront();};
  a.onpointermove=move;a.onpointerup=a.onpointercancel=()=>{grab=null;};}
 function drawFront(){
@@ -1077,9 +1095,11 @@ function drawFront(){
  if(tab==="pick"){$("p-sub").textContent=T.sub;$("p-car-s").textContent=T.car;$("p-front-t").textContent=T.front;$("p-front-s").textContent=T.frontS;return;}
  const ok=performance.now()-CARS.at<3500,d=seen4(),v=d.filter(x=>x!=null&&x<=450),near=v.length?Math.min(...v):null;
  $("f-title").textContent=T.front;$("f-back").textContent=T.back;
- $("f-link").className=ok?"ok":"";$("f-link").textContent=ok?T.ok:link.online()?T.wait:T.off;
+ $("f-link").className=ok?"ok":"";$("f-link").textContent=ok?T.ok:link.online()?T.wait:T.offline;
  $("f-num").innerHTML=near==null?T.free:Math.round(near)+"<small> cm</small>";
- $("f-seg").querySelectorAll("button").forEach(b=>{b.textContent=T[b.dataset.o];b.classList.toggle("on",b.dataset.o===OB.type);});
+ $("f-seg").querySelectorAll("button").forEach(b=>{b.textContent=T[b.dataset.o];b.classList.toggle("on",!run&&b.dataset.o===OB.type);});
+ $("f-scen").querySelectorAll("button").forEach((b,i)=>{b.textContent=T.scen[i];b.classList.toggle("on",!!run&&!run.done&&run.k===b.dataset.k);});
+ $("f-state").textContent=!run?"":!run.awake?T.locked:run.eng==="crank"?T.crank:run.eng==="off"?T.off:Math.abs(run.v)<.2?T.still:Math.round(run.v)+" km/h";
  $("f-auto").textContent=creep?T.stop:T.auto;$("f-auto").classList.toggle("on",creep);
  const key=[LANG,OB.type,OB.D.toFixed(1),OB.px.toFixed(1)].join();if(key===frontKey)return;frontKey=key;
  const y=250-OB.D;let g="";
@@ -1087,18 +1107,19 @@ function drawFront(){
  SX.forEach((x,i)=>{const r=Math.min(d[i]??200,230),a0=(SANG[i]-BEAM)*Math.PI/180,a1=(SANG[i]+BEAM)*Math.PI/180,sy=250+SBACK[i]*.3,c=d[i]==null?"var(--mute)":zcol(zoneFor(d[i]));
   g+=`<path d="M${x} ${sy}L${x+r*Math.sin(a0)} ${sy-r*Math.cos(a0)}A${r} ${r} 0 0 1 ${x+r*Math.sin(a1)} ${sy-r*Math.cos(a1)}Z" fill="${c}" opacity="${d[i]==null?.08:.28}"/><circle cx="${x}" cy="${sy}" r="4" fill="var(--ink)"/>`;});
  g+=`<path d="M-88 272Q-84 252 -50 250H50Q84 252 88 272V282H-88Z" fill="var(--mute)" opacity=".45"/>`;
- if(OB.type==="wall")g+=`<rect x="-106" y="${y-16}" width="212" height="16" rx="3" fill="#a5482f"/><path d="M-70 ${y-16}v16M-35 ${y-16}v16M0 ${y-16}v16M35 ${y-16}v16M70 ${y-16}v16" stroke="#fff" stroke-opacity=".5"/>`;
- if(OB.type==="pole")g+=`<circle cx="${OB.px}" cy="${y-9}" r="9" fill="#a5482f" stroke="#fff" stroke-width="2"/>`;
+ if(OB.type==="car"&&OB.D<260)g+=`<path d="M-88 ${y-24}V${y-8}Q-84 ${y} -60 ${y}H60Q84 ${y} 88 ${y-8}V${y-24}Z" fill="#3b5b8c"/><path d="M-80 ${y-7}h22M58 ${y-7}h22" stroke="#e33" stroke-width="5"/>`;
+ if(OB.type==="wall"&&OB.D<260)g+=`<rect x="-106" y="${y-16}" width="212" height="16" rx="3" fill="#a5482f"/><path d="M-70 ${y-16}v16M-35 ${y-16}v16M0 ${y-16}v16M35 ${y-16}v16M70 ${y-16}v16" stroke="#fff" stroke-opacity=".5"/>`;
+ if(OB.type==="pole"&&OB.D<260)g+=`<circle cx="${OB.px}" cy="${y-9}" r="9" fill="#a5482f" stroke="#fff" stroke-width="2"/>`;
  g+=`<text x="0" y="-9" text-anchor="middle" font-size="9" fill="var(--mute)">${T.hint}</text>`;
  $("f-area").innerHTML=g;
 }
 setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-tickAt)/1000);tickAt=now;
  $("tochoice").textContent=FT[LANG].choice;
- if(tab==="front"){if(creep){OB.D-=dt*(OB.D>80?22:12);if(OB.D<=12){OB.D=12;creep=false;}}
-  const d=seen4().map(x=>x==null?null:Math.round(x*10)/10),k=d.join();
-  if(k!==sentKey||now-sentAt>300){sentKey=k;sentAt=now;link.send({d});}
+ if(tab==="front"){if(run)for(let q=0;q<4;q++)driveRun(dt/4);if(creep){OB.D-=dt*(OB.D>80?22:12);if(OB.D<=12){OB.D=12;creep=false;}}
+  const d=seen4().map(x=>x==null||x>450?null:Math.round(x*10)/10),k=d.join()+(run?[run.v.toFixed(1),run.awake,run.eng]:"")+runNo;
+  if(k!==sentKey||now-sentAt>300){sentKey=k;sentAt=now;link.send({d,v:run?Math.round(run.v*10)/10:0,a:run&&!run.awake?0:1,e:run?run.eng:"run",r:runNo,sv:run?run.saved:null});}
  }else if(tab!=="pick"&&now-sentAt>500){sentAt=now;link.send({near:S.near==null?null:Math.round(S.near),zone:S.zone,warn:S.warn});}
-},100);
+},50);
 
 $("expert").onchange=()=>drawCar(true);
 document.querySelectorAll("#lf [data-f]").forEach(b=>b.onclick=()=>{logF=b.dataset.f;document.querySelectorAll("#lf [data-f]").forEach(x=>x.classList.toggle("on",x===b));drawLog();});
