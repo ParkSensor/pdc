@@ -38,6 +38,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 </style>
 <header class="top">
   <button id="homebtn" style="min-height:36px;font-weight:600;padding:0 10px">‹ Start</button>
+  <button id="c-back" style="min-height:36px;font-weight:600;padding:0 10px"></button>
   <h1>Front PDC</h1>
   <span class="pill" id="modepill">SLEEP</span>
   <button id="langbtn" aria-label="Sprache / Language" style="min-height:36px;font-weight:700;padding:0 10px">DE</button>
@@ -114,10 +115,13 @@ nav a.on{color:var(--acc)}
 </style>
 <main>
 <style>
+body:not(.start) #c-back{display:none}
+body.start header.top h1{font-size:20px;white-space:nowrap}
+#p-ver{font-size:13px;font-weight:400!important;color:var(--mute)}
 body.pick header.top,body.pick nav,body.front header.top,body.front nav,body.pick #sim,body.front #sim,body.pick #chips,body.front #chips,body.pick #banner,body.front #banner{display:none!important}
 #t-pick.on{display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 24px);padding:18px 0 24px}
 body.pick .app,body.front .app{padding-bottom:0}
-#t-pick h2{font-size:34px;text-align:center}#t-pick p{text-align:center;margin:0;color:var(--mute)}
+#t-pick h2{font-size:34px;text-align:center}#t-pick p{text-align:center;margin:0;font-size:17px;font-weight:600}
 #t-pick .go{flex:1;min-height:180px;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:700 34px/1.1 "Barlow Semi Condensed",Barlow,sans-serif}
 #t-pick .go small{font:500 16px/1.3 Barlow,sans-serif}#t-pick .go svg{width:112px;height:72px}
 #p-car{background:var(--acc);color:#fff;border-color:transparent}
@@ -138,6 +142,7 @@ body.pick .app,body.front .app{padding-bottom:0}
   <h2>Beep, Beep, Beep</h2><p id="p-sub"></p>
   <button class="go" id="p-car"><svg viewBox="0 0 112 72" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 52V38l14-6 14-18h40l16 18 12 6v14H90M66 52H46M22 52H8"/><circle cx="34" cy="54" r="10"/><circle cx="78" cy="54" r="10"/></svg><span>Auto</span><small id="p-car-s"></small></button>
   <button class="go" id="p-front"><svg viewBox="0 0 112 72" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><path d="M12 62q44-16 88 0"/><path d="M40 42q16-7 32 0M32 27q24-11 48 0M24 12q32-14 64 0"/></svg><span id="p-front-t"></span><small id="p-front-s"></small></button>
+  <p id="p-ver"></p>
 </section>
 <section class="tab" id="t-front">
   <div id="f-top"><button id="f-back"></button><h2 id="f-title"></h2></div>
@@ -1063,8 +1068,12 @@ addEventListener("pointermove",e=>{if(tch){tch.dx=Math.abs(e.clientX-tch.x);tch.
 addEventListener("pointercancel",()=>{if(tch&&tch.dy>=tch.dx){const{i,v}=tch;tch=null;if(i.value!==v){i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));}tch={i,v,ign:true};}},true);
 addEventListener("input",e=>{if(tch&&tch.ign&&e.target===tch.i){tch.i.value=tch.v;e.stopImmediatePropagation();}},true);
 /* ---------- first page and front sensor page ---------- */
-const FT={de:{sub:"Was ist dieses Handy?",car:"Zeigt die App im Auto",front:"Frontsensoren",frontS:"Steuert das Hindernis vor dem Auto",back:"‹ Auswahl",wait:"Warte auf das Auto … Auf dem anderen Handy „Auto“ wählen",ok:"Mit dem Auto verbunden",wall:"Wand",pole:"Pfosten",none:"Nichts",scen:["Morgens","Garage","Ampel","Poller","Kaltstart"],locked:"Auto abgeschlossen",crank:"Motor startet",off:"Motor aus",still:"Auto steht",offline:"Verbinde mit dem Internet …",auto:"Langsam heranfahren",stop:"Anhalten",free:"Frei",hint:"Hindernis mit dem Finger ziehen",choice:"‹ Zurück zur Auswahl Auto / Frontsensoren"},
-en:{sub:"What is this phone?",car:"Shows the app in the car",front:"Front sensors",frontS:"Moves the obstacle in front of the car",back:"‹ Back",wait:"Waiting for the car … choose “Auto” on the other phone",ok:"Connected to the car",wall:"Wall",pole:"Post",none:"Nothing",scen:["Morning","Garage","Red light","Bollard","Cold start"],locked:"Car locked",crank:"Engine starting",off:"Engine off",still:"Car standing",offline:"Connecting to the internet …",auto:"Drive up slowly",stop:"Stop",free:"Clear",hint:"Drag the obstacle with your finger",choice:"‹ Back to the choice Auto / Front sensors"}};
+const FT={de:{sub:"Du bist das Auto, ich bin die Frontsensoren.",car:"Zeigt die App im Auto",front:"Frontsensoren",frontS:"Steuert das Hindernis vor dem Auto",back:"‹ Auswahl",wait:"Warte auf das Auto … Auf dem anderen Handy „Auto“ wählen",ok:"Mit dem Auto verbunden",wall:"Wand",pole:"Pfosten",none:"Nichts",scen:["Morgens","Garage","Ampel","Poller","Kaltstart"],locked:"Auto abgeschlossen",crank:"Motor startet",off:"Motor aus",still:"Auto steht",offline:"Verbinde mit dem Internet …",auto:"Langsam heranfahren",stop:"Anhalten",free:"Frei",hint:"Hindernis mit dem Finger ziehen",choice:"‹ Zurück zur Auswahl Auto / Frontsensoren"},
+en:{sub:"You are the car, I am the front sensors.",car:"Shows the app in the car",front:"Front sensors",frontS:"Moves the obstacle in front of the car",back:"‹ Back",wait:"Waiting for the car … choose “Auto” on the other phone",ok:"Connected to the car",wall:"Wall",pole:"Post",none:"Nothing",scen:["Morning","Garage","Red light","Bollard","Cold start"],locked:"Car locked",crank:"Engine starting",off:"Engine off",still:"Car standing",offline:"Connecting to the internet …",auto:"Drive up slowly",stop:"Stop",free:"Clear",hint:"Drag the obstacle with your finger",choice:"‹ Back to the choice Auto / Front sensors"}};
+const VERSION="4";$("p-ver").textContent="Version "+VERSION;
+/* phones keep an old copy of the page for a while: ask the website for the current one and reload once if it is newer */
+(async()=>{try{if(!/^http/.test(location.protocol))return;const h=await(await fetch(location.pathname,{cache:"reload"})).text(),m=h.match(/const VERSION="(\d+)"/);
+ if(m&&+m[1]>+VERSION&&tab==="pick"&&sessionStorage.getItem("pdc.v")!==m[1]){sessionStorage.setItem("pdc.v",m[1]);location.reload();}}catch(e){}})();
 const OB={type:"wall",D:180,px:0};
 /* one of the simulator's scenarios, driven by the front phone: it sends the distances plus speed, engine and locking */
 let run=null,runNo=0; // run = {k,seg,t,v,vt,awake,eng,done}
@@ -1081,7 +1090,7 @@ const seen4=()=>{const w=S.w;S.w=OB;const d=[0,1,2,3].map(trueDist);S.w=w;return
 const go=h=>{location.hash=h;showTab(h);scrollTo(0,0);};
 $("p-car").onclick=()=>{$("snd").checked=true;$("snd").onchange();startScen($("scen").value);go("start");};
 $("p-front").onclick=()=>go("front");
-$("f-back").onclick=$("tochoice").onclick=()=>{$("sim").classList.remove("open");history.pushState(null,"",location.pathname+location.search);showTab("");};
+$("f-back").onclick=$("c-back").onclick=$("tochoice").onclick=()=>{$("sim").classList.remove("open");history.pushState(null,"",location.pathname+location.search);toneOff();showTab("");scrollTo(0,0);};
 $("f-seg").querySelectorAll("button").forEach(b=>b.onclick=()=>{stopRun();OB.type=b.dataset.o;if(OB.D<3||OB.D>250)OB.D=180;if(OB.type==="none")creep=false;drawFront();});
 $("f-scen").querySelectorAll("button").forEach(b=>b.onclick=()=>startRun(b.dataset.k));
 $("f-auto").onclick=()=>{stopRun();creep=!creep;if(creep){if(OB.type==="none")OB.type="wall";if(OB.D<60||OB.D>250)OB.D=200;}drawFront();};
@@ -1114,7 +1123,7 @@ function drawFront(){
  $("f-area").innerHTML=g;
 }
 setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-tickAt)/1000);tickAt=now;
- $("tochoice").textContent=FT[LANG].choice;
+ $("tochoice").textContent=FT[LANG].choice;$("c-back").textContent=FT[LANG].back;
  if(tab==="front"){if(run)for(let q=0;q<4;q++)driveRun(dt/4);if(creep){OB.D-=dt*(OB.D>80?22:12);if(OB.D<=12){OB.D=12;creep=false;}}
   const d=seen4().map(x=>x==null||x>450?null:Math.round(x*10)/10),k=d.join()+(run?[run.v.toFixed(1),run.awake,run.eng]:"")+runNo;
   if(k!==sentKey||now-sentAt>300){sentKey=k;sentAt=now;link.send({d,v:run?Math.round(run.v*10)/10:0,a:run&&!run.awake?0:1,e:run?run.eng:"run",r:runNo,sv:run?run.saved:null});}
